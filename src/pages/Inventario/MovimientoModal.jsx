@@ -72,18 +72,17 @@ export default function MovimientoModal({
     if (data.tipo === TIPO_MOVIMIENTO.ENTRADA) {
       delta = Number(data.cantidad)
       tipo  = TIPO_MOVIMIENTO.ENTRADA
-      meta  = {
-        proveedor:     data.proveedor     || null,
-        costoUnitario: data.costoUnitario ? Number(data.costoUnitario) : null,
-        observacion:   data.observacion   || null,
-      }
+      // El kardex guarda una sola nota: proveedor, costo y observación van juntos
+      const nota = [
+        data.proveedor     ? `Proveedor: ${data.proveedor}` : '',
+        data.costoUnitario ? `Costo unitario: $${Number(data.costoUnitario).toLocaleString('es-CO')}` : '',
+        data.observacion   || '',
+      ].filter(Boolean).join(' · ')
+      meta  = { motivo: nota || null }
     } else {
       delta = Number(data.nuevoStock) - stockActual
       tipo  = TIPO_MOVIMIENTO.AJUSTE
-      meta  = {
-        motivo:      data.motivo      || null,
-        observacion: data.observacion || null,
-      }
+      meta  = { motivo: [data.motivo, data.observacion].filter(Boolean).join(' · ') || null }
     }
 
     await onSave({
@@ -136,9 +135,9 @@ export default function MovimientoModal({
                     ))}
                   </Select>
                 </FormField>
-                <FormField label="Sede">
-                  <Select {...register('sedeId')}>
-                    <option value="">Sin sede específica</option>
+                <FormField label="Sede o bodega" required error={errors.sedeId?.message}>
+                  <Select {...register('sedeId', { required: 'Selecciona la sede o bodega' })} error={!!errors.sedeId}>
+                    <option value="">Seleccionar sede</option>
                     {sedesFiltradas.map(s => (
                       <option key={s.id} value={String(s.id)}>{s.nombre}</option>
                     ))}

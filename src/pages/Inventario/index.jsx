@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Plus, Package }                from 'lucide-react'
-import { inventarioDB, eppDB, sedeDB, empresaDB } from '@/db'
-import { ESTADO_STOCK, ESTADO_STOCK_LABEL, TIPO_MOVIMIENTO } from '@/constants'
+import { Plus, Package, ClipboardCheck } from 'lucide-react'
+import { inventarioDB, eppDB, sedeDB, empresaDB, auditoriaDB } from '@/db'
+import { ESTADO_STOCK, ESTADO_STOCK_LABEL, MODULO, ACCION } from '@/constants'
+import { useUser }                      from '@/contexts/UserContext'
 import { formatearFecha }               from '@/utils/dates'
-import { Badge, Button, Card, DataTable, StatsCard } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, DataTable, Modal, StatsCard } from '@/components/ui'
 import MovimientoModal                  from './MovimientoModal'
 import KardexModal                      from './KardexModal'
+import ConteoModal                      from './ConteoModal'
 
 // ─── Semáforo de stock visual ─────────────────────────────────────────────────
 
@@ -53,10 +55,6 @@ const COLUMNAS = [
     ),
   },
   {
-    key: 'unidadMedida', label: 'Unidad', sortable: true, width: 'w-20',
-    render: v => <span className="text-slate-400 text-xs">{v || 'Unidad'}</span>,
-  },
-  {
     key: 'fechaUltimaActualizacion', label: 'Actualizado', sortable: true, width: 'w-28',
     render: v => <span className="font-mono text-xs text-slate-400">{formatearFecha(v)}</span>,
   },
@@ -77,6 +75,10 @@ export default function Page() {
 
   const [modalMov,    setModalMov]    = useState(null) // null | { registro, eppNombre, sedeNombre }
   const [modalKardex, setModalKardex] = useState(null) // null | { registro, eppNombre, sedeNombre }
+  const [modalConteo, setModalConteo] = useState(false)
+  const [porQuitar,   setPorQuitar]   = useState(null) // null | fila de inventario
+  const [error,       setError]       = useState('')
+  const { user } = useUser()
 
   // ── Carga ─────────────────────────────────────────────────────────────────
   useEffect(() => { cargar() }, [])
@@ -110,6 +112,11 @@ export default function Page() {
       sedeNombre:  sedeMap[inv.sedeId]?.nombre || '—',
       estadoStock: inventarioDB.getEstadoStock(inv),
     }))
+      // Orden de la matriz: por número de ítem, y dentro del ítem por sede
+      .sort((a, b) =>
+        a.eppItem - b.eppItem ||
+        a.eppNombre.localeCompare(b.eppNombre, 'es') ||
+        a.sedeNombre.localeCompare(b.sedeNombre, 'es'))
   }, [inventario, epps, sedes])
 
   const invFiltrado = useMemo(() => {
@@ -130,11 +137,33 @@ export default function Page() {
   // ── Guardar movimiento ────────────────────────────────────────────────────
   const registrarMovimiento = async ({ eppId, sedeId, delta, tipo, meta }) => {
     setSaving(true)
+    setError('')
     try {
-      await inventarioDB.ajustarStock(eppId, sedeId, delta, tipo, meta)
+      await inventarioDB.ajustarStock(eppId, sedeId, delta, tipo, { ...meta, usuarioId: user?.id || null })
       setModalMov(null)
       await cargar()
+    } catch (e) {
+      setModalMov(null)
+      setError(e.message || 'No se pudo registrar el movimiento.')
     } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Quitar una fila creada por error ──────────────────────────────────────
+  const quitarFila = async () => {
+    const fila = porQuitar
+    setSaving(true)
+    setError('')
+    try {
+      await inventarioDB.eliminar(fila.id)
+      await auditoriaDB.registrar(MODULO.INVENTARIO, ACCION.ELIMINAR,
+        `Fila de inventario quitada: ${fila.eppNombre} en ${fila.sedeNombre}`, fila.id, user?.id)
+      await cargar()
+    } catch (e) {
+      setError(e.message || 'No se pudo quitar la fila.')
+    } finally {
+      setPorQuitar(null)
       setSaving(false)
     }
   }
@@ -174,10 +203,17 @@ export default function Page() {
             Control de stock por EPP y sede.
           </p>
         </div>
-        <Button iconLeft={Plus} onClick={() => setModalMov({ registro: null, eppNombre: '', sedeNombre: '' })}>
-          Registrar entrada
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" iconLeft={ClipboardCheck} onClick={() => setModalConteo(true)}>
+            Cargar conteo
+          </Button>
+          <Button iconLeft={Plus} onClick={() => setModalMov({ registro: null, eppNombre: '', sedeNombre: '' })}>
+            Registrar entrada
+          </Button>
+        </div>
       </div>
+
+      {error && <AlertBanner key={error} level="danger" message={error} closable />}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -230,10 +266,11 @@ export default function Page() {
           emptyMessage={
             filtroEstado !== 'TODOS'
               ? 'No hay ítems con ese estado. Cambia el filtro.'
-              : 'Registra la primera entrada de EPP o importa la Matriz MT-SST-005.'
+              : 'Carga el conteo de una sede desde Excel o registra la primera entrada de EPP.'
           }
           onView={row  => abrirKardex(row)}
           onEdit={row  => abrirMovimiento(row)}
+          onDelete={row => { setError(''); setPorQuitar(row) }}
           className="p-4"
         />
       </Card>
@@ -251,6 +288,51 @@ export default function Page() {
           onClose={() => setModalMov(null)}
           saving={saving}
         />
+      )}
+
+      {/* Conteo físico desde Excel */}
+      {modalConteo && (
+        <ConteoModal
+          epps={epps}
+          sedes={sedes.filter(s => s.estado === 'ACTIVO')}
+          inventario={inventario}
+          sedeInicial={filtroSede !== 'TODOS' ? filtroSede : ''}
+          usuarioId={user?.id || null}
+          onAplicado={cargar}
+          onClose={() => setModalConteo(false)}
+        />
+      )}
+
+      {/* Quitar fila */}
+      {porQuitar && (
+        <Modal
+          open
+          onClose={() => !saving && setPorQuitar(null)}
+          title="Quitar del inventario"
+          size="sm"
+          footer={porQuitar.stockActual === 0 ? (
+            <>
+              <Button variant="secondary" onClick={() => setPorQuitar(null)} disabled={saving}>Cancelar</Button>
+              <Button variant="danger" onClick={quitarFila} loading={saving}>Quitar</Button>
+            </>
+          ) : (
+            <Button variant="secondary" onClick={() => setPorQuitar(null)}>Entendido</Button>
+          )}
+        >
+          {porQuitar.stockActual === 0 ? (
+            <p className="text-sm text-slate-600">
+              Se quita <span className="font-semibold text-slate-900">{porQuitar.eppNombre}</span> del
+              inventario de {porQuitar.sedeNombre}, con su historial de movimientos. Sirve para
+              corregir una fila creada por error.
+            </p>
+          ) : (
+            <p className="text-sm text-slate-600">
+              <span className="font-semibold text-slate-900">{porQuitar.eppNombre}</span> tiene{' '}
+              {porQuitar.stockActual} en {porQuitar.sedeNombre}. Solo se puede quitar una fila en cero:
+              primero ajusta la cantidad a 0 con el lápiz, indicando el motivo.
+            </p>
+          )}
+        </Modal>
       )}
 
       {/* Modal kardex */}

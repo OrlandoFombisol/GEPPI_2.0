@@ -3,7 +3,6 @@ import { Loader2, ArrowDownCircle, ArrowUpCircle, SlidersHorizontal, BarChart3 }
 import { movimientoDB }                  from '@/db'
 import { TIPO_MOVIMIENTO, TIPO_MOVIMIENTO_LABEL } from '@/constants'
 import { formatearFechaHora }            from '@/utils/dates'
-import { formatearPesos }                from '@/utils/formatters'
 import { Badge, Modal, Button }          from '@/components/ui'
 
 // Ícono por tipo
@@ -94,7 +93,7 @@ export default function KardexModal({ registro, eppNombre, sedeNombre, onClose }
               <table className="w-full text-xs">
                 <thead className="sticky top-0">
                   <tr className="bg-slate-50 border-b border-slate-200">
-                    {['Fecha', 'Tipo', 'Cantidad', 'Saldo anterior', 'Saldo nuevo', 'Proveedor / Ref.', 'Motivo'].map(h => (
+                    {['Fecha', 'Tipo', 'Cantidad', 'Saldo anterior', 'Saldo nuevo', 'Entrega', 'Nota'].map(h => (
                       <th key={h} className="px-3 py-2.5 text-left text-slate-600 font-semibold uppercase tracking-wide whitespace-nowrap">
                         {h}
                       </th>
@@ -126,14 +125,13 @@ export default function KardexModal({ registro, eppNombre, sedeNombre, onClose }
                         ].join(' ')}>
                           {signo}{m.cantidad}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-500 tabular-nums">{m.saldoAnterior}</td>
-                        <td className="px-3 py-2.5 text-slate-800 font-semibold tabular-nums">{m.saldoPosterior}</td>
-                        <td className="px-3 py-2.5 text-slate-500 max-w-[140px] truncate">
-                          {m.proveedor || m.referenciaEntregaId && `Entrega #${m.referenciaEntregaId}` || '—'}
-                          {m.costoUnitario ? ` · ${formatearPesos(m.costoUnitario)}` : ''}
+                        <td className="px-3 py-2.5 text-slate-500 tabular-nums">{m.saldoAnterior ?? '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-800 font-semibold tabular-nums">{m.saldoPosterior ?? '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+                          {m.referenciaEntregaId ? `Entrega #${m.referenciaEntregaId}` : '—'}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-500 max-w-[150px] truncate">
-                          {m.motivoAjuste || m.observacion || '—'}
+                        <td className="px-3 py-2.5 text-slate-500 max-w-[260px]" title={m.observacion || ''}>
+                          {m.observacion || '—'}
                         </td>
                       </tr>
                     )

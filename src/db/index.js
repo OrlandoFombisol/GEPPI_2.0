@@ -343,12 +343,55 @@ export const inventarioDB = {
       sede_id:                sedeId,
       tipo,
       cantidad:               Math.abs(delta),
+      saldo_anterior:         saldoAnterior,
+      saldo_posterior:        saldoPosterior,
       referencia_entrega_id:  meta.entregaId  || null,
-      observacion:            meta.motivo     || null,
+      observacion:            meta.motivo || meta.observacion || null,
       usuario_id:             meta.usuarioId  || null,
     }).select('id').single())
 
     return { saldoPosterior, movimientoId: mov?.id }
+  },
+  /**
+   * Deja el stock de un EPP en la cantidad contada. Lee el saldo al momento de
+   * guardar (no el de la vista previa) para no pisar una entrega hecha entre tanto.
+   */
+  async fijarConteo(eppId, sedeId, contado, { stockMinimo = null, motivo, usuarioId } = {}) {
+    let registro = await this.getStockActual(eppId, sedeId)
+    const delta = contado - (registro?.stockActual ?? 0)
+    if (delta !== 0) {
+      const tipo = registro ? 'AJUSTE' : 'ENTRADA'
+      await this.ajustarStock(eppId, sedeId, delta, tipo, { motivo, usuarioId })
+      if (!registro) registro = await this.getStockActual(eppId, sedeId)
+    }
+    if (registro && stockMinimo !== null && stockMinimo !== registro.stockMinimo) {
+      await this.update(registro.id, { stockMinimo })
+    }
+    return delta
+  },
+  /**
+   * Quita una fila creada por error. Solo en cero y si nunca salió una entrega
+   * de ella: las entregas son soporte y su rastro de inventario se conserva.
+   */
+  async eliminar(id) {
+    const registro = await this.getById(id)
+    if (!registro) return
+    if (registro.stockActual !== 0) {
+      throw new Error('Solo se puede quitar una fila con stock en cero. Ajusta primero la cantidad a 0.')
+    }
+    const { count, error } = await supabase.from('movimiento_inventario')
+      .select('id', { count: 'exact', head: true })
+      .eq('epp_id', registro.eppId).eq('sede_id', registro.sedeId)
+      .not('referencia_entrega_id', 'is', null)
+    if (error) err('inventario.eliminar', error)
+    if (count > 0) {
+      throw new Error('De esta fila ya salieron entregas: no se puede quitar. Queda en cero.')
+    }
+    await q('inventario.eliminar.kardex', supabase.from('movimiento_inventario').delete()
+      .eq('epp_id', registro.eppId).eq('sede_id', registro.sedeId))
+    await q('inventario.eliminar.alertas', supabase.from('alerta').delete()
+      .in('tipo', ['STOCK_BAJO', 'STOCK_AGOTADO']).eq('referencia_id', id))
+    await q('inventario.eliminar', supabase.from('inventario').delete().eq('id', id))
   },
   getEstadoStock(registro) {
     if (!registro) return ESTADO_STOCK.AGOTADO
