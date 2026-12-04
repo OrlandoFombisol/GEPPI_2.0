@@ -94,10 +94,10 @@ function AppLoader() {
       {/* Marca de agua fondo */}
       <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
         <img
-          src="/logo.png" alt=""
+          src="/fombisol-marca.png" alt=""
           style={{
             position: 'absolute', bottom: -50, right: -40,
-            width: 380, opacity: 0.06, transform: 'rotate(-6deg)',
+            width: 380, opacity: 0.06,
             objectFit: 'contain',
           }}
         />

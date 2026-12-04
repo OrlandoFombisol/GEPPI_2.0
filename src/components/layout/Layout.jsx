@@ -23,12 +23,13 @@ function Watermark() {
         width: 288, height: 288, borderRadius: '50%',
         background: 'radial-gradient(circle, rgba(57,181,74,0.07), transparent 65%)',
       }} />
+      {/* Símbolo de Fombisol, sin fondo (el ícono de SST es un cuadro marino y se veía como una mancha) */}
       <img
-        src="/logo.png"
+        src="/fombisol-marca.png"
         alt=""
         style={{
-          position: 'absolute', top: 0, right: 0,
-          height: '90vh', width: 'auto', opacity: 0.10,
+          position: 'absolute', bottom: '3vh', right: '3vw',
+          height: '72vh', width: 'auto', opacity: 0.06,
         }}
       />
     </div>
