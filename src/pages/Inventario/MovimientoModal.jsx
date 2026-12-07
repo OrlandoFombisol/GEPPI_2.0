@@ -122,7 +122,7 @@ export default function MovimientoModal({
           {esNuevo ? (
             <div className="space-y-3">
               {/* Empresa (nueva entrada) */}
-              <FormField label="Empresa" hint="Solo filtra la lista de sedes; no se guarda con la entrada.">
+              <FormField label="Empresa">
                 <Select {...register('empresaId')}>
                   <option value="">Todas las empresas / Sin empresa</option>
                   {empresas.filter(e => e.estado === 'ACTIVO').map(e => (
@@ -155,15 +155,8 @@ export default function MovimientoModal({
                   level="warning"
                   message={empresaElegida ? (
                     <>
-                      <strong>{empresaElegida.razonSocial}</strong> no tiene sedes activas.{' '}
-                      <button
-                        type="button"
-                        onClick={() => setValue('empresaId', '')}
-                        className="font-semibold underline underline-offset-2 hover:no-underline"
-                      >
-                        Ver todas las sedes
-                      </button>
-                      {' '}o asígnale una en Empresas y Sedes → Sedes.
+                      <strong>{empresaElegida.razonSocial}</strong> no tiene sedes activas.
+                      Pide que la creen en Empresas y Sedes → Sedes antes de registrar la entrada.
                     </>
                   ) : (
                     'No hay sedes activas registradas. Crea una en Empresas y Sedes → Sedes para poder registrar la entrada.'
