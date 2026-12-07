@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Building2, MapPin, Plus, Upload, AlertTriangle, PowerOff } from 'lucide-react'
+import { Building2, MapPin, Plus, Upload, AlertTriangle, PowerOff, X } from 'lucide-react'
 import { empresaDB, sedeDB }                    from '@/db'
 import { formatearNIT }                          from '@/utils/validators'
 import { Badge, Button, Card, DataTable, Modal } from '@/components/ui'
@@ -9,7 +9,8 @@ import { parsearEmpresas }                       from '@/services/importarEmpres
 
 // ─── Columnas DataTable ───────────────────────────────────────────────────────
 
-const COLS_EMPRESA = [
+// verSedes(empresa): abre la pestaña Sedes filtrada por esa empresa
+const colsEmpresa = (verSedes) => [
   {
     key: 'nit', label: 'NIT', sortable: true, width: 'w-36',
     render: v => <span className="font-mono text-xs text-slate-600">{formatearNIT(v)}</span>,
@@ -18,6 +19,27 @@ const COLS_EMPRESA = [
   { key: 'representanteLegal', label: 'Representante', sortable: true },
   { key: 'departamento',       label: 'Departamento',  sortable: true },
   { key: 'sector',             label: 'Sector',        sortable: true },
+  {
+    // Solo cuenta sedes activas: son las que se pueden usar en inventario y entregas
+    key: 'sedesActivas', label: 'Sedes', sortable: true, align: 'center', width: 'w-28',
+    render: (n, row) => (
+      <button
+        type="button"
+        onClick={() => verSedes(row)}
+        title={
+          n > 0 ? `Ver las sedes de ${row.razonSocial}`
+          : row.sedesInactivas > 0
+            ? `Sin sedes activas (${row.sedesInactivas} inactiva${row.sedesInactivas === 1 ? '' : 's'})`
+            : `${row.razonSocial} no tiene sedes`
+        }
+        className="rounded-md hover:opacity-75 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+      >
+        <Badge variant={n > 0 ? 'info' : 'danger'}>
+          {n > 0 ? `${n} ${n === 1 ? 'sede' : 'sedes'}` : 'Sin sedes'}
+        </Badge>
+      </button>
+    ),
+  },
   {
     key: 'estado', label: 'Estado', align: 'center', width: 'w-24',
     render: v => (
@@ -282,6 +304,7 @@ export default function Page() {
   const [desactivar,     setDesactivar]     = useState(null)
   const [importarEmp,    setImportarEmp]    = useState(false)
   const [toast,          setToast]          = useState('')
+  const [filtroEmpresa,  setFiltroEmpresa]  = useState(null) // empresa cuyas sedes se ven en la pestaña Sedes
 
   useEffect(() => { cargar() }, [])
 
@@ -303,6 +326,24 @@ export default function Page() {
     })),
     [sedes, empresas]
   )
+
+  const empresasConSedes = useMemo(() =>
+    empresas.map(e => {
+      const propias = sedes.filter(s => s.empresaId === e.id)
+      const activas = propias.filter(s => s.estado === 'ACTIVO').length
+      return { ...e, sedesActivas: activas, sedesInactivas: propias.length - activas }
+    }),
+    [empresas, sedes]
+  )
+
+  const sedesVisibles = filtroEmpresa
+    ? sedesConEmpresa.filter(s => s.empresaId === filtroEmpresa.id)
+    : sedesConEmpresa
+
+  const verSedesDe = (empresa) => {
+    setFiltroEmpresa(empresa)
+    setTab('sedes')
+  }
 
   const guardarEmpresa = async (data) => {
     setSaving(true)
@@ -414,7 +455,7 @@ export default function Page() {
         {TABS.map(({ key, label, Icon }) => (
           <button
             key={key}
-            onClick={() => setTab(key)}
+            onClick={() => { setTab(key); setFiltroEmpresa(null) }}
             className={[
               'flex items-center gap-2 px-4 py-2.5 text-sm font-medium',
               'border-b-2 transition-colors',
@@ -433,8 +474,8 @@ export default function Page() {
       {tab === 'empresas' && (
         <Card noPadding>
           <DataTable
-            columns={COLS_EMPRESA}
-            data={empresas}
+            columns={colsEmpresa(verSedesDe)}
+            data={empresasConSedes}
             loading={loading}
             searchPlaceholder="Buscar por NIT, razón social…"
             emptyTitle="Sin empresas registradas"
@@ -452,11 +493,27 @@ export default function Page() {
         <Card noPadding>
           <DataTable
             columns={COLS_SEDE}
-            data={sedesConEmpresa}
+            data={sedesVisibles}
             loading={loading}
             searchPlaceholder="Buscar por sede, municipio…"
-            emptyTitle="Sin sedes registradas"
-            emptyMessage="Crea la primera sede y vincúlala a una empresa."
+            headerActions={filtroEmpresa && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-200 bg-primary-50 pl-3 pr-1.5 py-1 text-xs font-medium text-primary-800">
+                Sedes de {filtroEmpresa.razonSocial}
+                <button
+                  type="button"
+                  onClick={() => setFiltroEmpresa(null)}
+                  aria-label="Ver todas las sedes"
+                  title="Ver todas las sedes"
+                  className="rounded-full p-0.5 hover:bg-primary-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                  <X size={13} />
+                </button>
+              </span>
+            )}
+            emptyTitle={filtroEmpresa ? `${filtroEmpresa.razonSocial} no tiene sedes` : 'Sin sedes registradas'}
+            emptyMessage={filtroEmpresa
+              ? 'Usa «Nueva sede» para crearle una.'
+              : 'Crea la primera sede y vincúlala a una empresa.'}
             onView={row => setDetalle({ tipo: 'sede', data: row })}
             onEdit={row => setModalSede(row)}
             onDelete={pedirDesactivarSede}
