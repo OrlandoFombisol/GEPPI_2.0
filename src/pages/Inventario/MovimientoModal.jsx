@@ -1,7 +1,7 @@
 import { useEffect }        from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { ArrowDownCircle, SlidersHorizontal, PackagePlus } from 'lucide-react'
-import { Modal, FormField, Input, Select, Button } from '@/components/ui'
+import { Modal, FormField, Input, Select, Button, AlertBanner } from '@/components/ui'
 import { TIPO_MOVIMIENTO }                         from '@/constants'
 
 const TIPOS = [
@@ -48,6 +48,12 @@ export default function MovimientoModal({
   const sedesFiltradas = esNuevo && empresaWatch
     ? sedes.filter(s => s.estado === 'ACTIVO' && s.empresaId === Number(empresaWatch))
     : sedes.filter(s => s.estado === 'ACTIVO')
+
+  // Sin sedes para elegir, la entrada no se puede guardar: hay que decir por qué
+  const sinSedes        = esNuevo && sedesFiltradas.length === 0
+  const empresaElegida  = empresaWatch
+    ? empresas.find(e => e.id === Number(empresaWatch))
+    : null
 
   // Resetear sedeId al cambiar empresa
   useEffect(() => {
@@ -116,7 +122,7 @@ export default function MovimientoModal({
           {esNuevo ? (
             <div className="space-y-3">
               {/* Empresa (nueva entrada) */}
-              <FormField label="Empresa">
+              <FormField label="Empresa" hint="Solo filtra la lista de sedes; no se guarda con la entrada.">
                 <Select {...register('empresaId')}>
                   <option value="">Todas las empresas / Sin empresa</option>
                   {empresas.filter(e => e.estado === 'ACTIVO').map(e => (
@@ -137,13 +143,33 @@ export default function MovimientoModal({
                 </FormField>
                 <FormField label="Sede o bodega" required error={errors.sedeId?.message}>
                   <Select {...register('sedeId', { required: 'Selecciona la sede o bodega' })} error={!!errors.sedeId}>
-                    <option value="">Seleccionar sede</option>
+                    <option value="">{sinSedes ? 'No hay sedes para elegir' : 'Seleccionar sede'}</option>
                     {sedesFiltradas.map(s => (
                       <option key={s.id} value={String(s.id)}>{s.nombre}</option>
                     ))}
                   </Select>
                 </FormField>
               </div>
+              {sinSedes && (
+                <AlertBanner
+                  level="warning"
+                  message={empresaElegida ? (
+                    <>
+                      <strong>{empresaElegida.razonSocial}</strong> no tiene sedes activas.{' '}
+                      <button
+                        type="button"
+                        onClick={() => setValue('empresaId', '')}
+                        className="font-semibold underline underline-offset-2 hover:no-underline"
+                      >
+                        Ver todas las sedes
+                      </button>
+                      {' '}o asígnale una en Empresas y Sedes → Sedes.
+                    </>
+                  ) : (
+                    'No hay sedes activas registradas. Crea una en Empresas y Sedes → Sedes para poder registrar la entrada.'
+                  )}
+                />
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
