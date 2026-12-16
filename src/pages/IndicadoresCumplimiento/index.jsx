@@ -9,6 +9,7 @@ import {
 import {
   indicadorDB, datoIndicadorDB, planAccionIndicadorDB, empresaDB,
 } from '@/db'
+import AlertBanner from '@/components/ui/AlertBanner'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -226,7 +227,8 @@ function CeldaDato({ value, onChange }) {
       onChange={e => setLocal(e.target.value)}
       onBlur={() => {
         const n = local === '' ? null : Number(local)
-        if (n !== value) onChange(n)
+        const anterior = value === '' ? null : Number(value)
+        if (n !== anterior) onChange(n)
       }}
       className="w-full text-center text-xs font-mono bg-transparent border-0 focus:outline-none focus:ring-1 focus:ring-primary-400 focus:rounded p-0.5"
       placeholder="—"
@@ -241,6 +243,8 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
   const [editPlanId, setEditPlanId] = useState(null)
   const [editPlanForm, setEditPlanForm] = useState({})
   const [savingPlan, setSavingPlan] = useState(false)
+  const [errorDato, setErrorDato] = useState('')
+  const [errorPlan, setErrorPlan] = useState('')
 
   const periodos = useMemo(() => periodosDe(indicador.periodicidad), [indicador.periodicidad])
 
@@ -262,21 +266,45 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
     meta: indicador.meta,
   }))
 
+  const handleDato = async (p, campo, valor) => {
+    setErrorDato('')
+    try {
+      await onDatoChange(p.mes, campo, valor)
+    } catch {
+      setErrorDato(`No se guardó el valor de ${p.label} ${año}. Escríbelo de nuevo; si vuelve a fallar, avisa a soporte.`)
+    }
+  }
+
   const handleAddPlan = async () => {
     if (!newPlan.planAccion.trim()) return
+    setErrorPlan('')
     setSavingPlan(true)
     try {
       await onPlanCreate({ ...newPlan, indicadorId: indicador.id })
       setNewPlan({ planAccion: '', fechaEjecucion: '', observaciones: '' })
+    } catch {
+      setErrorPlan('No se agregó el plan de acción. Inténtalo de nuevo; si vuelve a fallar, avisa a soporte.')
     } finally { setSavingPlan(false) }
   }
 
   const handleSaveEdit = async () => {
+    setErrorPlan('')
     setSavingPlan(true)
     try {
       await onPlanUpdate(editPlanId, editPlanForm)
       setEditPlanId(null)
+    } catch {
+      setErrorPlan('No se guardaron los cambios del plan de acción. Inténtalo de nuevo; si vuelve a fallar, avisa a soporte.')
     } finally { setSavingPlan(false) }
+  }
+
+  const handleDeletePlan = async (id) => {
+    setErrorPlan('')
+    try {
+      await onPlanDelete(id)
+    } catch {
+      setErrorPlan('No se eliminó el plan de acción. Inténtalo de nuevo; si vuelve a fallar, avisa a soporte.')
+    }
   }
 
   // Estilos de la ficha
@@ -395,7 +423,7 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
                     <td key={mes} className="text-center border-b border-r border-slate-100 last:border-r-0 p-0.5">
                       <CeldaDato
                         value={datoDePeriodo(datos, p, 'ejecutadas') ?? ''}
-                        onChange={v => onDatoChange(mes, 'ejecutadas', v)}
+                        onChange={v => handleDato(p, 'ejecutadas', v)}
                       />
                     </td>
                   )
@@ -413,7 +441,7 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
                     <td key={mes} className="text-center border-b border-r border-slate-100 last:border-r-0 p-0.5">
                       <CeldaDato
                         value={datoDePeriodo(datos, p, 'programadas') ?? ''}
-                        onChange={v => onDatoChange(mes, 'programadas', v)}
+                        onChange={v => handleDato(p, 'programadas', v)}
                       />
                     </td>
                   )
@@ -440,6 +468,7 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
           </table>
         </div>
 
+        {errorDato && <AlertBanner level="danger" message={errorDato} className="m-3" />}
         <p className="text-[10px] text-slate-400 px-4 py-1.5">
           💡 Haz clic en cualquier celda de numerador o denominador para ingresar valores. El seguimiento mensual se calcula automáticamente.
         </p>
@@ -557,7 +586,7 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
                           className="p-1 rounded text-slate-400 hover:text-primary-600 hover:bg-primary-50 transition-colors" title="Editar">
                           <Pencil size={12} />
                         </button>
-                        <button onClick={() => onPlanDelete(p.id)}
+                        <button onClick={() => handleDeletePlan(p.id)}
                           className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Eliminar">
                           <Trash2 size={12} />
                         </button>
@@ -602,6 +631,7 @@ function FichaTecnica({ indicador, año, onAñoChange, datos, onDatoChange, plan
             </tr>
           </tbody>
         </table>
+        {errorPlan && <AlertBanner level="danger" message={errorPlan} className="m-3" />}
       </div>
     </div>
   )
@@ -728,23 +758,32 @@ export default function Page() {
   }, [datosAño])
 
   // ── Handlers de datos mensuales ──────────────────────────────────────────
+  const seleccionRef = useRef('')
+  useEffect(() => { seleccionRef.current = `${selectedId}-${selectedAño}` }, [selectedId, selectedAño])
+
+  // Envía solo la celda cambiada: con la fila completa, dos celdas seguidas podían pisarse.
+  // Si la base lo rechaza, la celda vuelve a su valor anterior y la ficha muestra el error.
   const handleDatoChange = useCallback(async (mes, campo, valor) => {
-    setDatos(prev => ({
-      ...prev,
-      [mes]: { ...(prev[mes] || {}), [campo]: valor },
-    }))
-    await datoIndicadorDB.upsert(selectedId, mes, selectedAño, {
-      ejecutadas:  campo === 'ejecutadas'  ? valor : datos[mes]?.ejecutadas  ?? null,
-      programadas: campo === 'programadas' ? valor : datos[mes]?.programadas ?? null,
-    })
+    const anterior = datos[mes]?.[campo] ?? null
+    const poner = v => setDatos(prev => ({ ...prev, [mes]: { ...(prev[mes] || {}), [campo]: v } }))
+    poner(valor)
+    try {
+      await datoIndicadorDB.upsert(selectedId, mes, selectedAño, { [campo]: valor })
+    } catch (error) {
+      if (seleccionRef.current === `${selectedId}-${selectedAño}`) poner(anterior)
+      throw error
+    }
   }, [selectedId, selectedAño, datos])
 
   // ── Handlers de planes ───────────────────────────────────────────────────
-  const handlePlanCreate = async (data) => {
+  // Una fecha vacía debe ir como null: la base no acepta '' en una columna de fecha
+  const handlePlanCreate = async (plan) => {
+    const data = { ...plan, fechaEjecucion: plan.fechaEjecucion || null }
     const id = await planAccionIndicadorDB.create(data)
     setPlanes(p => [...p, { ...data, id }])
   }
-  const handlePlanUpdate = async (id, data) => {
+  const handlePlanUpdate = async (id, plan) => {
+    const data = { ...plan, fechaEjecucion: plan.fechaEjecucion || null }
     await planAccionIndicadorDB.update(id, data)
     setPlanes(p => p.map(x => x.id === id ? { ...x, ...data } : x))
   }
