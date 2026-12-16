@@ -304,6 +304,7 @@ export default function Page() {
   const [desactivar,     setDesactivar]     = useState(null)
   const [importarEmp,    setImportarEmp]    = useState(false)
   const [toast,          setToast]          = useState('')
+  const [errorGuardar,   setErrorGuardar]   = useState('')
   const [filtroEmpresa,  setFiltroEmpresa]  = useState(null) // empresa cuyas sedes se ven en la pestaña Sedes
 
   useEffect(() => { cargar() }, [])
@@ -345,7 +346,11 @@ export default function Page() {
     setTab('sedes')
   }
 
+  const abrirEmpresa = (empresa) => { setErrorGuardar(''); setModalEmpresa(empresa) }
+  const abrirSede    = (sede)    => { setErrorGuardar(''); setModalSede(sede) }
+
   const guardarEmpresa = async (data) => {
+    setErrorGuardar('')
     setSaving(true)
     try {
       modalEmpresa?.id
@@ -353,12 +358,17 @@ export default function Page() {
         : await empresaDB.create(data)
       setModalEmpresa(null)
       await cargar()
+    } catch (error) {
+      setErrorGuardar(/empresa_nit_key/.test(error.message)
+        ? 'Ya existe una empresa con ese NIT. Revisa el número o edita la empresa existente.'
+        : 'No se guardó la empresa. Inténtalo de nuevo; si vuelve a fallar, avisa a soporte.')
     } finally {
       setSaving(false)
     }
   }
 
   const guardarSede = async (data) => {
+    setErrorGuardar('')
     setSaving(true)
     try {
       modalSede?.id
@@ -366,6 +376,8 @@ export default function Page() {
         : await sedeDB.create(data)
       setModalSede(null)
       await cargar()
+    } catch {
+      setErrorGuardar('No se guardó la sede. Inténtalo de nuevo; si vuelve a fallar, avisa a soporte.')
     } finally {
       setSaving(false)
     }
@@ -437,13 +449,13 @@ export default function Page() {
               <Button variant="secondary" iconLeft={Upload} onClick={() => setImportarEmp(true)}>
                 Importar Excel
               </Button>
-              <Button iconLeft={Plus} onClick={() => setModalEmpresa({})}>
+              <Button iconLeft={Plus} onClick={() => abrirEmpresa({})}>
                 Nueva empresa
               </Button>
             </>
           )}
           {tab === 'sedes' && (
-            <Button iconLeft={Plus} onClick={() => setModalSede({})}>
+            <Button iconLeft={Plus} onClick={() => abrirSede({})}>
               Nueva sede
             </Button>
           )}
@@ -481,7 +493,7 @@ export default function Page() {
             emptyTitle="Sin empresas registradas"
             emptyMessage="Crea la primera empresa o importa desde Excel."
             onView={row => setDetalle({ tipo: 'empresa', data: row })}
-            onEdit={row => setModalEmpresa(row)}
+            onEdit={abrirEmpresa}
             onDelete={row => setDesactivar(row)}
             className="p-4"
           />
@@ -515,7 +527,7 @@ export default function Page() {
               ? 'Usa «Nueva sede» para crearle una.'
               : 'Crea la primera sede y vincúlala a una empresa.'}
             onView={row => setDetalle({ tipo: 'sede', data: row })}
-            onEdit={row => setModalSede(row)}
+            onEdit={abrirSede}
             onDelete={pedirDesactivarSede}
             className="p-4"
           />
@@ -529,16 +541,19 @@ export default function Page() {
           onSave={guardarEmpresa}
           onClose={() => setModalEmpresa(null)}
           saving={saving}
+          error={errorGuardar}
         />
       )}
 
       {modalSede !== null && (
         <SedeModal
           sede={modalSede?.id ? modalSede : null}
-          empresas={empresas.filter(e => e.estado === 'ACTIVO')}
+          // La empresa actual de la sede sigue en la lista aunque esté inactiva
+          empresas={empresas.filter(e => e.estado === 'ACTIVO' || e.id === modalSede.empresaId)}
           onSave={guardarSede}
           onClose={() => setModalSede(null)}
           saving={saving}
+          error={errorGuardar}
         />
       )}
 

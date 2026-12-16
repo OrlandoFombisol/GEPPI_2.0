@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
 import { useForm }             from 'react-hook-form'
 import { Building2 }           from 'lucide-react'
-import { Modal, FormField, Input, Select, Button } from '@/components/ui'
+import { Modal, FormField, Input, Select, Button, AlertBanner } from '@/components/ui'
 import { DEPARTAMENTOS, CAPITALES } from '@/constants/colombia'
 import { SECTORES }                 from '@/constants'
 import { validarNIT }               from '@/utils/validators'
+import { valoresIniciales }         from '@/utils/formularios'
 
 const DEFAULTS = {
   nit: '', razonSocial: '', representanteLegal: '',
@@ -12,14 +13,14 @@ const DEFAULTS = {
   sector: '', estado: 'ACTIVO',
 }
 
-export default function EmpresaModal({ empresa, onSave, onClose, saving = false }) {
+export default function EmpresaModal({ empresa, onSave, onClose, saving = false, error = '' }) {
   const isEdit = Boolean(empresa?.id)
   const [primero, setPrimero] = useState(true)
 
   const {
     register, handleSubmit, watch, setValue,
     formState: { errors },
-  } = useForm({ defaultValues: { ...DEFAULTS, ...(empresa || {}) } })
+  } = useForm({ defaultValues: valoresIniciales(DEFAULTS, empresa) })
 
   const depto = watch('departamento')
 
@@ -51,6 +52,7 @@ export default function EmpresaModal({ empresa, onSave, onClose, saving = false 
       }
     >
       <form id="empresa-form" onSubmit={handleSubmit(onSubmit)}>
+        {error && <AlertBanner level="danger" message={error} className="mb-4" />}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
           <FormField label="NIT" required error={errors.nit?.message}>

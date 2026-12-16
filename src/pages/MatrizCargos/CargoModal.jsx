@@ -1,6 +1,7 @@
 import { useForm }    from 'react-hook-form'
 import { Briefcase }  from 'lucide-react'
 import { Modal, FormField, Input, Select, Button } from '@/components/ui'
+import { valoresIniciales } from '@/utils/formularios'
 
 const NIVELES = ['Operativo', 'Técnico', 'Administrativo', 'Profesional', 'Directivo', 'Otro']
 
@@ -10,7 +11,7 @@ export default function CargoModal({ cargo, onSave, onClose, saving = false }) {
   const isEdit = Boolean(cargo?.id)
 
   const { register, handleSubmit, formState: { errors } } = useForm({
-    defaultValues: { ...DEFAULTS, ...(cargo || {}) },
+    defaultValues: valoresIniciales(DEFAULTS, cargo),
   })
 
   return (

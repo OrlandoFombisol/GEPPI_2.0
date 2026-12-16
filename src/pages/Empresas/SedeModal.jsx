@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useForm }             from 'react-hook-form'
 import { MapPin }              from 'lucide-react'
-import { Modal, FormField, Input, Select, Button } from '@/components/ui'
+import { Modal, FormField, Input, Select, Button, AlertBanner } from '@/components/ui'
 import { DEPARTAMENTOS, CAPITALES } from '@/constants/colombia'
 import { validarTelefono, validarEmail } from '@/utils/validators'
+import { valoresIniciales }    from '@/utils/formularios'
 
 const DEFAULTS = {
   empresaId: '', nombre: '', direccion: '',
@@ -11,7 +12,7 @@ const DEFAULTS = {
   email: '', responsableSst: '', estado: 'ACTIVO',
 }
 
-export default function SedeModal({ sede, empresas = [], onSave, onClose, saving = false }) {
+export default function SedeModal({ sede, empresas = [], onSave, onClose, saving = false, error = '' }) {
   const isEdit = Boolean(sede?.id)
   const [primero, setPrimero] = useState(true)
 
@@ -20,12 +21,11 @@ export default function SedeModal({ sede, empresas = [], onSave, onClose, saving
     formState: { errors },
   } = useForm({
     defaultValues: {
-      ...DEFAULTS,
+      ...valoresIniciales(DEFAULTS, sede),
       // Pre-seleccionar la única empresa si solo hay una
-      empresaId: empresas.length === 1 ? String(empresas[0].id) : '',
-      ...(sede
-        ? { ...sede, empresaId: String(sede.empresaId ?? '') }
-        : {}),
+      empresaId: sede
+        ? String(sede.empresaId ?? '')
+        : empresas.length === 1 ? String(empresas[0].id) : '',
     },
   })
 
@@ -58,6 +58,7 @@ export default function SedeModal({ sede, empresas = [], onSave, onClose, saving
       }
     >
       <form id="sede-form" onSubmit={handleSubmit(onSubmit)}>
+        {error && <AlertBanner level="danger" message={error} className="mb-4" />}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
           {/* Empresa */}
